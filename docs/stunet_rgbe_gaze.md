@@ -216,6 +216,49 @@ train and validation. The command above adds reconstruction metrics on actual
 generated images for train, validation, and test; test data is never used for
 optimization.
 
+## Validation videos for the specific model
+
+The specific manifest contains users 51–66 and uses `exp5` for validation. The
+following commands generate all validation reconstructions and then create one
+MP4 per available user. Each video frame is arranged horizontally as:
+
+```text
+Input (last event frame) | Reconstruction | Target
+```
+
+Generate the validation samples:
+
+```bash
+python scripts/sample_stunet.py \
+  --device 1 \
+  --config configs/rgbe_gaze/stunet/specific_51_66_reduced.yaml \
+  --split val \
+  --limit -1 \
+  --output-dir /app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2-stunet/reduced/specific-51-66/validation-video-samples
+```
+
+Create the per-user videos:
+
+```bash
+python scripts/compose_stunet_videos.py \
+  --samples-dir /app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2-stunet/reduced/specific-51-66/validation-video-samples \
+  --output-dir /app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2-stunet/reduced/specific-51-66/validation-videos \
+  --experiment exp5 \
+  --fps 10
+```
+
+The MP4 files are written to:
+
+```text
+/app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2-stunet/reduced/specific-51-66/validation-videos/
+├── user_51_exp5.mp4
+├── user_52_exp5.mp4
+└── ...
+```
+
+Use `--samples-per-user N` in the sampling command for a shorter preview, or
+replace `--limit -1` with a fixed limit.
+
 ## Output isolation
 
 All ST-UNet artifacts use the `generalization-v2-stunet` namespace:
