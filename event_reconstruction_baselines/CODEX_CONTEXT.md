@@ -14,8 +14,9 @@ not be changed when running these baselines.
 ## Goal
 
 Run pretrained E2VID and ET-Net on the same RGBE-Gaze face-centered validation
-data used to evaluate eBIRD (Pix2Pix, DDPM generic and DDPM specific). This
-package performs inference only. It does not train either baseline.
+data used to evaluate eBIRD (Pix2Pix, DDPM generic and DDPM specific). The
+original baseline wrappers perform inference only; an isolated RGBE-Gaze
+fine-tuning adapter is documented below under `retraining/`.
 
 ## Source revisions
 
@@ -69,3 +70,18 @@ The wrappers use `CUDA_VISIBLE_DEVICES` and pass the container-visible device
 - Metrics require timestamp/frame alignment using `manifest.csv`; do not pair
   files by arbitrary directory order.
 - ET-Net outputs must be resized to 512x512 before comparison with eBIRD.
+
+## Retraining package
+
+The `retraining/` directory is an isolated RGBE-Gaze fine-tuning adapter. It
+does not edit `third_party/`. `prepare_rgbe_training_data.py` is CPU-only and
+implements the reduced protocol with Exp1 training for both generic users
+(1--50) and specific users (51--66), Exp5 validation, and Exp6 test. It writes
+continuous E2VID text streams, ET-Net HDF5 streams, 512/256 target images, and
+row-level manifests. `train_e2vid.py` and `train_etnet.py` fine-tune the
+official recurrent architectures with supervised L1 loss, reset state at
+sequence boundaries, and detach recurrent state after each target. The
+converter supports separate output roots for E2VID and ET-Net, avoiding any
+overwrite between `/reduced/e2vid` and `/reduced/etnet`. The
+separate `Dockerfile.training` is used for these jobs; the original inference
+Dockerfile remains unchanged.

@@ -1,5 +1,12 @@
+# Local checkpoints, generated streams, logs and Docker bind-mount contents.
 weights/
 outputs/
+outputs-training/
+training_data/
+*.pt
+*.pth
+*.pth.tar
+*.log
 logs/
 __pycache__/
 *.py[cod]

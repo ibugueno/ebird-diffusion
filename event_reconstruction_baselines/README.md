@@ -132,6 +132,17 @@ The combined logs are `/app/outputs/logs/e2vid.log` and
 The wrappers only run inference; they do not train or download weights. They
 stop if the expected checkpoint or input directory is missing.
 
+## RGBE-Gaze fine-tuning
+
+An isolated training package is available under `retraining/`. It includes a
+CPU-only data converter and supervised fine-tuning entry points for E2VID and
+ET-Net. The reduced protocol uses Exp1 for both the generic and specific
+models, Exp5 for validation, and Exp6 for testing; it selects every fifth
+training/validation target while preserving continuous event streams. See
+`RETRAINING.md` for the commands. E2VID and ET-Net data are written to
+separate directories, and the training image is defined by
+`Dockerfile.training`.
+
 ## Logs and outputs
 
 Each sequence has its own log:
