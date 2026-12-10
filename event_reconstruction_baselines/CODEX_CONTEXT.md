@@ -50,17 +50,14 @@ datasets `events/xs`, `events/ys`, `events/ts`, `events/ps` and synchronized
 
 ## Docker lifecycle
 
-1. Build from this directory with `./build_docker.sh`.
-2. Put checkpoints in a host `weights/` directory.
-3. Start an interactive one-GPU container with `GPU_ID=0 ./run_docker.sh`.
-4. Inside Bash run `bash scripts/run_e2vid.sh` and/or
-   `bash scripts/run_etnet.sh`.
-5. Inspect `/app/outputs/**/inference.log` and copy outputs from the mounted
-   host output directory.
-
-The wrappers use `CUDA_VISIBLE_DEVICES` and pass the container-visible device
-`0` to ET-Net. Therefore `GPU_ID=4` means host GPU 4 is exposed as CUDA device
-0 inside the container.
+1. Build the parent eBIRD image from the repository root with
+   `docker build -t ignacio_event_ebird .`.
+2. Put checkpoints in the writable `Rislab_Event_influence_volume/weights`
+   volume and optionally set `RGBE_RAW_DATA_DIR` before `./run_docker.sh`.
+3. Inside Bash, run the inference or retraining commands documented in the
+   parent package's `event_reconstruction_baselines/RETRAINING.md`.
+4. The repository is mounted at `/app`; a host-side edit or `git pull` is
+   visible to subsequent Python commands without rebuilding the image.
 
 ## What a future Codex agent should not assume
 
@@ -83,5 +80,6 @@ official recurrent architectures with supervised L1 loss, reset state at
 sequence boundaries, and detach recurrent state after each target. The
 converter supports separate output roots for E2VID and ET-Net, avoiding any
 overwrite between `/reduced/e2vid` and `/reduced/etnet`. The
-separate `Dockerfile.training` is used for these jobs; the original inference
-Dockerfile remains unchanged.
+parent eBIRD `Dockerfile` and `run_docker.sh` are used for these jobs. The
+repository is bind-mounted at `/app`, so host-side code updates are visible
+without rebuilding the image.
