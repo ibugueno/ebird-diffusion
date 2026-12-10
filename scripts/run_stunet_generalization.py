@@ -39,25 +39,106 @@ def _run(command: list[str], *, execute: bool, env: dict[str, str] | None = None
         subprocess.run(command, cwd=ROOT, env=environment, check=True)
 
 
+def _evaluate_metrics(
+    protocol: str,
+    *,
+    model: str,
+    device: int,
+    limit: int,
+    samples_per_user: int,
+    execute: bool,
+) -> None:
+    if limit == 0:
+        raise ValueError("--metrics-limit cannot be zero")
+    if samples_per_user < 0:
+        raise ValueError("--metrics-samples-per-user cannot be negative")
+    paths = _paths(protocol)
+    if model not in ("generic", "specific"):
+        raise ValueError(f"Invalid model: {model}")
+    config = paths[f"{model}_config"]
+    checkpoint = paths[f"{model}_run"] / "conditional" / "checkpoints" / "best.pt"
+    samples_root = paths[f"{model}_samples"]
+    for split in ("train", "val", "test"):
+        output_dir = samples_root / f"metrics-{split}"
+        sample_command = [
+            sys.executable,
+            "scripts/sample_stunet.py",
+            "--device",
+            str(device),
+            "--config",
+            str(config),
+            "--split",
+            split,
+            "--limit",
+            str(limit),
+            "--conditional-checkpoint",
+            str(checkpoint),
+            "--output-dir",
+            str(output_dir),
+        ]
+        if samples_per_user > 0:
+            sample_command.extend(["--samples-per-user", str(samples_per_user)])
+        _run(sample_command, execute=execute)
+        _run(
+            [
+                sys.executable,
+                "scripts/evaluate_rgbe_metrics.py",
+                "--samples-dir",
+                str(output_dir),
+            ],
+            execute=execute,
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the isolated ST-UNet RGBE-Gaze protocol")
     parser.add_argument("--protocol", choices=("reduced", "stride5_all", "full"), default="reduced")
     parser.add_argument(
         "--steps",
         nargs="+",
-        choices=("all", "prepare", "generic-image", "generic-conditional", "specific-conditional", "generic-test", "specific-test"),
+        choices=(
+            "all",
+            "prepare",
+            "generic-image",
+            "generic-conditional",
+            "specific-conditional",
+            "generic-test",
+            "specific-test",
+            "generic-metrics",
+            "specific-metrics",
+            "metrics",
+        ),
         default=["all"],
     )
     parser.add_argument("--gpus", default="0,1,2,3,4,5")
     parser.add_argument("--sampling-device", type=int, default=1)
     parser.add_argument("--test-limit", type=int, default=100)
+    parser.add_argument(
+        "--metrics-limit",
+        type=int,
+        default=100,
+        help="Maximum samples per split for metrics; use -1 for all samples",
+    )
+    parser.add_argument(
+        "--metrics-samples-per-user",
+        type=int,
+        default=0,
+        help="Optional balanced sample count per user for metrics",
+    )
     parser.add_argument("--temporal-length", type=int, default=10)
     parser.add_argument("--dataset-root", type=Path, default=DATASET_ROOT)
     parser.add_argument("--force-prepare", action="store_true")
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
     paths = _paths(args.protocol)
-    steps = ["prepare", "generic-image", "generic-conditional", "specific-conditional"] if "all" in args.steps else args.steps
+    steps = (
+        ["prepare", "generic-image", "generic-conditional", "specific-conditional"]
+        if "all" in args.steps
+        else list(args.steps)
+    )
+    if "metrics" in steps:
+        steps = [step for step in steps if step != "metrics"]
+        steps.extend(["generic-metrics", "specific-metrics"])
 
     if "prepare" in steps:
         command = [
@@ -138,6 +219,21 @@ def main() -> None:
             ],
             execute=args.execute,
         )
+
+    metric_steps = {
+        "generic-metrics": "generic",
+        "specific-metrics": "specific",
+    }
+    for step, model in metric_steps.items():
+        if step in steps:
+            _evaluate_metrics(
+                args.protocol,
+                model=model,
+                device=args.sampling_device,
+                limit=args.metrics_limit,
+                samples_per_user=args.metrics_samples_per_user,
+                execute=args.execute,
+            )
 
     if not args.execute:
         print("Dry run only. Add --execute to run the ST-UNet pipeline.")

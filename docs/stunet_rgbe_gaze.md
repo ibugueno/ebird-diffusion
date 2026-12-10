@@ -139,9 +139,9 @@ torchrun --standalone --nproc_per_node=6 scripts/train_stunet.py \
   --config configs/rgbe_gaze/stunet/specific_51_66_reduced.yaml
 ```
 
-The current temporal configuration uses three samples per GPU and three gradient
-accumulation steps. With six GPUs, the nominal effective batch size is 54:
-`3 × 6 × 3 = 54`. Each branch is configured for 20 epochs. Adjust the batch
+The current temporal configuration uses four samples per GPU and three gradient
+accumulation steps. With six GPUs, the nominal effective batch size is 72:
+`4 × 6 × 3 = 72`. Each branch is configured for 20 epochs. Adjust the batch
 only after checking GPU memory.
 
 ## Generate and evaluate samples
@@ -176,6 +176,45 @@ Each sample directory contains `event_*.png` (the last event bin),
 `event_sequence_*.png` (a contact sheet of all ten bins), `generated_*.png`,
 and `target_*.png`. The existing metrics script evaluates generated/target
 pairs and therefore remains reusable.
+
+## Metrics on train, validation, and test
+
+After the generic and specific conditional checkpoints have been trained, the
+following command generates samples and computes MSE, SSIM, and PSNR for all
+three manifest splits for both models:
+
+```bash
+python scripts/run_stunet_generalization.py \
+  --protocol reduced \
+  --gpus 0,1,2,3,4,5 \
+  --steps metrics \
+  --sampling-device 1 \
+  --metrics-limit 100 \
+  --execute
+```
+
+The default evaluates up to 100 samples per split. Use
+`--metrics-limit -1` to evaluate every available sequence. To obtain a balanced
+quick estimate, add for example `--metrics-samples-per-user 2`.
+
+The summaries are stored at:
+
+```text
+/app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2-stunet/reduced/
+├── generic-1-50/
+│   ├── metrics-train/metrics/summary.json
+│   ├── metrics-val/metrics/summary.json
+│   └── metrics-test/metrics/summary.json
+└── specific-51-66/
+    ├── metrics-train/metrics/summary.json
+    ├── metrics-val/metrics/summary.json
+    └── metrics-test/metrics/summary.json
+```
+
+The training logs continue to report diffusion noise-prediction losses for
+train and validation. The command above adds reconstruction metrics on actual
+generated images for train, validation, and test; test data is never used for
+optimization.
 
 ## Output isolation
 
