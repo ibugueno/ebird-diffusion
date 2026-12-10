@@ -34,6 +34,11 @@ COPY environment.yml /tmp/environment.yml
 RUN conda env create -f /tmp/environment.yml && \
     conda clean -afy
 
+# Fail early if the solver selected a non-CPython runtime. The pip packages in
+# environment.yml require the standard CPython SSL implementation.
+RUN conda run --no-capture-output -n EVDiff python -c \
+    "import platform, ssl; assert platform.python_implementation() == 'CPython'; print('Python:', platform.python_version(), 'SSL:', ssl.OPENSSL_VERSION)"
+
 # Run subsequent build commands inside the EVDiff environment.
 SHELL ["conda", "run", "--no-capture-output", "-n", "EVDiff", "/bin/bash", "-c"]
 

@@ -3,7 +3,11 @@ channels:
   - conda-forge
   - nodefaults
 dependencies:
-  - python=3.10
+  # Force the native CPython ABI. Without this constraint, newer conda-forge
+  # metadata can resolve Python 3.10 to GraalPy, whose pip lacks SSL support
+  # in this image.
+  - python=3.10.18
+  - python_abi=3.10=*_cp310
   - pip
   - setuptools
   - wheel
