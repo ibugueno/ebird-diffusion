@@ -92,16 +92,16 @@ python scripts/run_generalization_v2.py \
 
 
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
-  --gpus 1,5,7 \
+  --protocol exp1234_stride5 \
+  --gpus 0 \
   --execute
 
 # Evaluar generico
 
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
+  --protocol exp1234_stride5 \
   --steps generic-test \
-  --sampling-device 1 \
+  --sampling-device 0 \
   --test-limit 100 \
   --test-samples-per-user 7 \
   --execute
@@ -109,9 +109,9 @@ python scripts/run_generalization_v2.py \
 # Evaluar especifico
 
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
+  --protocol exp1234_stride5 \
   --steps specific-evaluate \
-  --sampling-device 1 \
+  --sampling-device 0 \
   --samples-per-user 7 \
   --validation-limit 100 \
   --checkpoint-epochs 40 \

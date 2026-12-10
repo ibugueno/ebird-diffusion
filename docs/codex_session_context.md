@@ -295,18 +295,20 @@ The pipeline has these protocols:
 - Validation: exp5.
 - Test: exp6.
 
-### stride5_all
+### exp12_stride5, exp123_stride5, and exp1234_stride5
 
-New planned experiment:
+These incremental protocols use the same experiment set for generic and
+specific training:
 
-- Generic users: 1-50.
-- Specific users: 51-66.
-- Train: exp1, exp2, exp3, exp4.
+- `exp12_stride5`: exp1 and exp2.
+- `exp123_stride5`: exp1, exp2, and exp3.
+- `exp1234_stride5`: exp1 through exp4.
 - Train sampling: every 5 samples.
 - Validation: exp5, every 5 samples.
 - Test: exp6.
 
-This protocol should store results in a separate folder, so it does not overwrite `reduced`.
+Each protocol stores results in its own folder and does not overwrite `reduced`
+or the other incremental protocols.
 
 ### full
 
@@ -436,43 +438,43 @@ epoch_0010/
 epoch_0040/
 ```
 
-## Commands: train stride5_all protocol
+## Commands: train incremental stride-5 protocols
 
-This is the new experiment with train exp1-exp4, every 5 samples:
+Use GPU 0 and run the protocols independently:
 
 ```bash
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
-  --gpus 1,2,4 \
+  --protocol exp12_stride5 \
+  --gpus 0 \
   --execute
-```
-
-If incompatible or stale manifests already exist:
-
-```bash
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
-  --gpus 1,2,4 \
+  --protocol exp123_stride5 \
+  --gpus 0 \
+  --force-prepare \
+  --execute
+python scripts/run_generalization_v2.py \
+  --protocol exp1234_stride5 \
+  --gpus 0 \
   --force-prepare \
   --execute
 ```
 
 Expected output isolation:
 
-```bash
-/app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/stride5_all
-/app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2/stride5_all
+```text
+/app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/<protocol>
+/app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2/<protocol>
 ```
 
-## Commands: evaluate stride5_all protocol
+## Commands: evaluate an incremental stride-5 protocol
 
 Generic final model, users 1-50, test exp6:
 
 ```bash
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
+  --protocol exp1234_stride5 \
   --steps generic-test \
-  --sampling-device 1 \
+  --sampling-device 0 \
   --test-limit 100 \
   --test-samples-per-user 7 \
   --execute
@@ -482,9 +484,9 @@ Specific model, users 51-66, validation exp5, every 5 epochs:
 
 ```bash
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
+  --protocol exp1234_stride5 \
   --steps specific-evaluate \
-  --sampling-device 1 \
+  --sampling-device 0 \
   --samples-per-user 7 \
   --validation-limit 100 \
   --checkpoint-epochs 0 5 10 15 20 25 30 35 40 \
@@ -495,9 +497,9 @@ Specific final model, users 51-66, test exp6:
 
 ```bash
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
+  --protocol exp1234_stride5 \
   --steps specific-test \
-  --sampling-device 1 \
+  --sampling-device 0 \
   --test-limit 100 \
   --test-samples-per-user 7 \
   --execute
@@ -596,7 +598,7 @@ Conversation with Ignacio can be in Spanish.
 ## Key reminders for a new Codex session
 
 1. Do not overwrite existing baseline outputs unless explicitly requested.
-2. Keep `reduced`, `stride5_all`, and `full` outputs separated by protocol folder.
+2. Keep `reduced`, the incremental stride-5 protocols, and `full` outputs separated by protocol folder.
 3. For final scientific evaluation, use exp6 only after training.
 4. Use exp5 for validation during training and checkpoint comparison.
 5. For user-specific adaptation, compare specific checkpoints every 5 epochs.
@@ -604,4 +606,5 @@ Conversation with Ignacio can be in Spanish.
 7. Triplets must be left-to-right: input event, generated, target.
 8. If manifests already exist and match the current protocol, reuse them.
 9. If manifests are stale or incompatible, use `--force-prepare`.
-10. Preferred DDPM GPUs on the server are `1,2,4`.
+10. The incremental DDPM protocols requested here use GPU `0`; older runs may
+    use `1,2,4`.

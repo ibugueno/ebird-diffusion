@@ -1,6 +1,6 @@
 data:
   dataset_root: /app/Rislab_Event_influence_volume/dataset/rgbe-gaze
-  manifest_dir: /app/Rislab_Event_influence_volume/rgbe-gaze/manifests/generalization-v2/stride5_all/generic-1-50
+  manifest_dir: /app/Rislab_Event_influence_volume/rgbe-gaze/manifests/generalization-v2/exp1234_stride5/generic-1-50
 
 model:
   image_size: 512
@@ -18,9 +18,9 @@ diffusion:
   beta_end: 0.02
 
 training:
-  output_dir: /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/stride5_all/generic-1-50
-  base_checkpoint: /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/stride5_all/generic-1-50/image/checkpoints/best.pt
-  conditional_checkpoint: /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/stride5_all/generic-1-50/conditional/checkpoints/best.pt
+  output_dir: /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/exp1234_stride5/generic-1-50
+  base_checkpoint: /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/exp1234_stride5/generic-1-50/image/checkpoints/best.pt
+  conditional_checkpoint: /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/exp1234_stride5/generic-1-50/conditional/checkpoints/best.pt
   image_epochs: 40
   conditional_epochs: 40
   batch_size_per_gpu: 3
@@ -39,4 +39,4 @@ sampling:
   batch_size: 1
   limit: 100
   seed: 44
-  output_dir: /app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2/stride5_all/generic-1-50
+  output_dir: /app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2/exp1234_stride5/generic-1-50

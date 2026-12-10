@@ -52,18 +52,18 @@ def _create_dataset(
 
 
 class RGBEGazePipelineTest(unittest.TestCase):
-    def test_stride5_all_protocol(self):
-        protocol = _protocol("stride5_all")
-        self.assertEqual(
-            protocol["generic_train_experiments"],
-            ["exp1", "exp2", "exp3", "exp4"],
-        )
-        self.assertEqual(
-            protocol["specific_train_experiments"],
-            protocol["generic_train_experiments"],
-        )
-        self.assertEqual(protocol["train_stride"], 5)
-        self.assertEqual(protocol["val_stride"], 5)
+    def test_incremental_stride5_protocols(self):
+        for name, experiments in (
+            ("exp12_stride5", ["exp1", "exp2"]),
+            ("exp123_stride5", ["exp1", "exp2", "exp3"]),
+            ("exp1234_stride5", ["exp1", "exp2", "exp3", "exp4"]),
+        ):
+            with self.subTest(protocol=name):
+                protocol = _protocol(name)
+                self.assertEqual(protocol["generic_train_experiments"], experiments)
+                self.assertEqual(protocol["specific_train_experiments"], experiments)
+                self.assertEqual(protocol["train_stride"], 5)
+                self.assertEqual(protocol["val_stride"], 5)
 
     def test_balanced_sampling_interleaves_users(self):
         rows = [

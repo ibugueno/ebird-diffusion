@@ -236,9 +236,9 @@ In this protocol:
   conditional checkpoint
 - only the conditional branch is fine-tuned for the new users
 
-#### Stride5-All Protocol
+#### Exp1234-Stride5 Protocol
 
-The `stride5_all` protocol extends training data while keeping the reduced
+The `exp1234_stride5` protocol extends training data while keeping the reduced
 sampling rate:
 
 - training experiments: `exp1`, `exp2`, `exp3`, `exp4`
@@ -247,7 +247,9 @@ sampling rate:
 - test: `exp6`
 
 This protocol exists to test whether using all four training experiments while
-still subsampling improves the generic and specific diffusion models.
+still subsampling improves the generic and specific diffusion models. The
+intermediate `exp12_stride5` and `exp123_stride5` protocols add the experiments
+incrementally before this four-experiment setting.
 
 #### Full Protocol
 

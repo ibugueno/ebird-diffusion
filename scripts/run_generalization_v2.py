@@ -35,10 +35,19 @@ def _protocol(protocol: str) -> dict[str, object]:
             "train_stride": 5,
             "val_stride": 5,
         }
-    if protocol == "stride5_all":
+    if protocol in {"exp12_stride5", "exp123_stride5", "exp1234_stride5"}:
+        experiment_end = {
+            "exp12_stride5": 2,
+            "exp123_stride5": 3,
+            "exp1234_stride5": 4,
+        }[protocol]
         return {
-            "generic_train_experiments": ["exp1", "exp2", "exp3", "exp4"],
-            "specific_train_experiments": ["exp1", "exp2", "exp3", "exp4"],
+            "generic_train_experiments": [
+                f"exp{index}" for index in range(1, experiment_end + 1)
+            ],
+            "specific_train_experiments": [
+                f"exp{index}" for index in range(1, experiment_end + 1)
+            ],
             "train_stride": 5,
             "val_stride": 5,
         }
@@ -476,7 +485,13 @@ def main() -> None:
     )
     parser.add_argument(
         "--protocol",
-        choices=("reduced", "stride5_all", "full"),
+        choices=(
+            "reduced",
+            "exp12_stride5",
+            "exp123_stride5",
+            "exp1234_stride5",
+            "full",
+        ),
         default="reduced",
     )
     parser.add_argument(

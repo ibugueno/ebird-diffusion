@@ -20,17 +20,24 @@ final held-out reconstruction metrics. A requested user is excluded from all
 splits when the required training experiment has no valid pair. Missing users
 and excluded users are recorded in `summary.json`.
 
-The full protocol is already supported. It changes training to `exp1` through
-`exp4` and uses every pair (`stride=1`) for training and validation, while
-retaining `exp6` for complete testing.
+The incremental protocols below keep the reduced stride while progressively
+adding training experiments. The full protocol uses every pair (`stride=1`)
+for training and validation.
 
-Three isolated protocols are available:
+Five isolated protocols are available:
 
 | Protocol | Train experiments | Train stride | Validation | Test |
 |---|---|---:|---|---|
 | `reduced` | Generic: `exp1`; specific: `exp2` | 5 | `exp5`, stride 5 | complete `exp6` |
-| `stride5_all` | `exp1` through `exp4` | 5 | `exp5`, stride 5 | complete `exp6` |
+| `exp12_stride5` | `exp1` and `exp2` | 5 | `exp5`, stride 5 | complete `exp6` |
+| `exp123_stride5` | `exp1` through `exp3` | 5 | `exp5`, stride 5 | complete `exp6` |
+| `exp1234_stride5` | `exp1` through `exp4` | 5 | `exp5`, stride 5 | complete `exp6` |
 | `full` | `exp1` through `exp4` | 1 | `exp5`, stride 1 | complete `exp6` |
+
+For the incremental protocols, both the generic and specific branches use the
+same listed training experiments. The specific branch still inherits the
+generic image and conditional checkpoints and only fine-tunes its conditional
+branch.
 
 ## Transfer behavior
 
@@ -55,8 +62,8 @@ samples/generalization-v2/reduced/specific-51-66/
 manifests/generalization-v2/reduced/
 ```
 
-The full protocol uses the same layout under `generalization-v2/full/`. No path
-overlaps with the existing `runs/512-user1*` experiments.
+Every protocol uses its own directory under `generalization-v2/<protocol>/`.
+No path overlaps with the existing `runs/512-user1*` experiments.
 
 ## Preview the pipeline
 
@@ -281,48 +288,58 @@ python scripts/evaluate_rgbe_metrics.py \
 The generated images, per-image CSV, and metric summary remain separate from
 the validation-checkpoint outputs.
 
-## Run the `exp1`-through-`exp4` stride-5 protocol
+## Run the incremental stride-5 protocols
 
-This experiment preserves the reduced sampling rate while using all four
-training experiments. Its manifests, checkpoints, and samples are isolated
-under `generalization-v2/stride5_all/`.
+All three commands below use GPU 0. The corresponding YAML files keep
+`batch_size_per_gpu: 3` and `gradient_accumulation_steps: 9` (effective batch
+size 27 on one GPU), matching the existing V2 training setup.
 
-Preview its commands:
-
-```bash
-python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
-  --gpus 1,2,4
-```
-
-Run the complete generic-plus-specific training pipeline:
+Start with `exp1 + exp2`:
 
 ```bash
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
-  --gpus 1,2,4 \
+  --protocol exp12_stride5 \
+  --gpus 0 \
+  --force-prepare \
   --execute
 ```
 
-Evaluate the final generic model on up to 100 balanced `exp6` samples:
+Then use `exp1 + exp2 + exp3`:
 
 ```bash
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
+  --protocol exp123_stride5 \
+  --gpus 0 \
+  --force-prepare \
+  --execute
+```
+
+Finally use all four experiments while retaining stride 5:
+
+```bash
+python scripts/run_generalization_v2.py \
+  --protocol exp1234_stride5 \
+  --gpus 0 \
+  --force-prepare \
+  --execute
+```
+
+To evaluate a selected protocol, replace `<protocol>` in the following
+commands with `exp12_stride5`, `exp123_stride5`, or `exp1234_stride5`:
+
+```bash
+python scripts/run_generalization_v2.py \
+  --protocol <protocol> \
   --steps generic-test \
-  --sampling-device 1 \
+  --sampling-device 0 \
   --test-limit 100 \
   --test-samples-per-user 7 \
   --execute
-```
 
-Evaluate specific adaptation every five epochs:
-
-```bash
 python scripts/run_generalization_v2.py \
-  --protocol stride5_all \
+  --protocol <protocol> \
   --steps specific-evaluate \
-  --sampling-device 1 \
+  --sampling-device 0 \
   --samples-per-user 7 \
   --validation-limit 100 \
   --checkpoint-epochs 0 5 10 15 20 25 30 35 40 \
@@ -336,9 +353,9 @@ The command is identical except for `--protocol full`:
 ```bash
 python scripts/run_generalization_v2.py \
   --protocol full \
-  --gpus 1,2,4 \
+  --gpus 0 \
   --execute
 ```
 
-Its manifests, runs, checkpoints, and samples remain separate from both
-`reduced` and `stride5_all`.
+Its manifests, runs, checkpoints, and samples remain separate from all
+stride-5 protocols.
