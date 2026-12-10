@@ -68,6 +68,11 @@ sampling, evaluation, and the optional six-level V2 experiment, follow
 [docs/server_workflow.md](docs/server_workflow.md). Design and metric details
 are documented in [docs/rgbe_gaze.md](docs/rgbe_gaze.md).
 
+An isolated temporal diffusion experiment based on a 3D Space-Time U-Net is
+documented in [docs/stunet_rgbe_gaze.md](docs/stunet_rgbe_gaze.md). It builds
+ten-frame temporal manifests and writes all artifacts under the separate
+`generalization-v2-stunet` namespace; the existing 2D methods are unchanged.
+
 ## Smoke test
 
 Test the environment and both model branches without a real dataset:

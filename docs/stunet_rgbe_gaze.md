@@ -1,0 +1,186 @@
+# ST-UNet RGBE-Gaze experiment
+
+This is an isolated temporal diffusion method. It does not modify the existing
+2D DDPM, ControlNet, or Pix2Pix pipelines.
+
+## Model definition
+
+The model consumes ten accumulated-event images and one noisy target frame:
+
+```text
+(B, 10, 1, H, W) event window + (B, 1, H, W) noisy target
+                         |
+                         v
+                  3D Space-Time U-Net
+                         |
+                         v
+              predicted noise for one frame
+```
+
+The noisy target is repeated along the temporal dimension. The event sequence
+and repeated noisy image are processed as a `(B, C, T, H, W)` volume. The model
+downsamples spatially and temporally, then selects the last temporal position
+to reconstruct one output frame. The temporal bins are assumed to be
+non-overlapping, as specified by the experiment protocol.
+
+The first implementation uses `T=10`, a sliding window, and predicts the frame
+at the end of each window. Thus consecutive samples are conceptually:
+
+```text
+E0 E1 E2 E3 E4 E5 E6 E7 E8 E9   -> Y9
+E1 E2 E3 E4 E5 E6 E7 E8 E9 E10  -> Y10
+```
+
+## Temporal manifest
+
+The temporal manifest is different from the ordinary RGBE manifest. Each row
+contains ten event paths and one target path:
+
+```text
+event_path_0,...,event_path_9,target_path,user,experiment,filename,
+sequence_start_frame,sequence_end_frame,split
+```
+
+Sequences are constructed independently inside each `(user, experiment)` pair.
+They never cross users or experiments. A sequence is only created when the
+paired frame indices are consecutive. Missing target/event pairs are skipped.
+
+## Protocols
+
+The same protocol names as the 2D generalization experiment are supported:
+
+| Protocol | Generic training | Specific training | Validation | Test |
+|---|---|---|---|---|
+| `reduced` | users 1–50, `exp1`, stride 5 | users 51–66, `exp2`, stride 5 | `exp5`, stride 5 | `exp6`, stride 1 |
+| `stride5_all` | users 1–50, `exp1`–`exp4`, stride 5 | users 51–66, `exp1`–`exp4`, stride 5 | `exp5`, stride 5 | `exp6`, stride 1 |
+| `full` | users 1–50, `exp1`–`exp4`, stride 1 | users 51–66, `exp1`–`exp4`, stride 1 | `exp5`, stride 1 | `exp6`, stride 1 |
+
+The stride is applied to temporal sequences, not to individual event images.
+Users without a usable training experiment are removed from their role.
+
+## Build manifests
+
+Inside the EVDiff container:
+
+```bash
+python scripts/build_stunet_manifests.py \
+  --protocol reduced \
+  --temporal-length 10
+```
+
+The output is written to:
+
+```text
+/app/Rislab_Event_influence_volume/rgbe-gaze/manifests/
+└── generalization-v2-stunet/
+    └── reduced/
+        ├── generic-1-50/
+        │   ├── all.csv
+        │   ├── train.csv
+        │   ├── val.csv
+        │   ├── test.csv
+        │   └── protocol_spec.json
+        ├── specific-51-66/
+        └── summary.json
+```
+
+Use `--force` only when intentionally rebuilding an existing manifest.
+
+## Run the complete protocol
+
+The orchestration script prints commands unless `--execute` is provided.
+
+```bash
+python scripts/run_stunet_generalization.py \
+  --protocol reduced \
+  --gpus 1,2,4 \
+  --execute
+```
+
+This performs:
+
+1. temporal manifest generation;
+2. generic image-branch training;
+3. generic conditional training initialized from the generic image branch;
+4. specific conditional fine-tuning initialized from the generic model.
+
+For a dry run, omit `--execute`. To rebuild manifests:
+
+```bash
+python scripts/run_stunet_generalization.py \
+  --protocol reduced \
+  --gpus 1,2,4 \
+  --force-prepare
+```
+
+To run only the `stride5_all` or `full` protocol, change `--protocol`.
+
+## Run individual stages
+
+```bash
+CUDA_VISIBLE_DEVICES=1,2,4 \
+torchrun --standalone --nproc_per_node=3 scripts/train_stunet.py \
+  --stage image \
+  --config configs/rgbe_gaze/stunet/generic_1_50_reduced.yaml
+
+CUDA_VISIBLE_DEVICES=1,2,4 \
+torchrun --standalone --nproc_per_node=3 scripts/train_stunet.py \
+  --stage conditional \
+  --config configs/rgbe_gaze/stunet/generic_1_50_reduced.yaml
+
+CUDA_VISIBLE_DEVICES=1,2,4 \
+torchrun --standalone --nproc_per_node=3 scripts/train_stunet.py \
+  --stage conditional \
+  --config configs/rgbe_gaze/stunet/specific_51_66_reduced.yaml
+```
+
+The initial temporal configuration uses one sample per GPU. Gradient
+accumulation is set to 9, so the nominal effective batch size with three GPUs
+is 27. Adjust this only after checking GPU memory.
+
+## Generate and evaluate samples
+
+For the generic model on `exp6`:
+
+```bash
+python scripts/sample_stunet.py \
+  --device 1 \
+  --config configs/rgbe_gaze/stunet/generic_1_50_reduced.yaml \
+  --split test \
+  --limit 100
+
+python scripts/evaluate_rgbe_metrics.py \
+  --samples-dir /app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2-stunet/reduced/generic-1-50
+```
+
+For the specific model:
+
+```bash
+python scripts/sample_stunet.py \
+  --device 1 \
+  --config configs/rgbe_gaze/stunet/specific_51_66_reduced.yaml \
+  --split test \
+  --limit 100
+
+python scripts/evaluate_rgbe_metrics.py \
+  --samples-dir /app/Rislab_Event_influence_volume/rgbe-gaze/samples/generalization-v2-stunet/reduced/specific-51-66
+```
+
+Each sample directory contains `event_*.png` (the last event bin),
+`event_sequence_*.png` (a contact sheet of all ten bins), `generated_*.png`,
+and `target_*.png`. The existing metrics script evaluates generated/target
+pairs and therefore remains reusable.
+
+## Output isolation
+
+All ST-UNet artifacts use the `generalization-v2-stunet` namespace:
+
+```text
+/app/Rislab_Event_influence_volume/rgbe-gaze/
+├── manifests/generalization-v2-stunet/
+├── runs/generalization-v2-stunet/
+└── samples/generalization-v2-stunet/
+```
+
+No existing `generalization-v2`, `256-user1`, `512-user1`, Pix2Pix, or other
+experiment directories are used by this method.
