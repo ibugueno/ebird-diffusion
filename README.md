@@ -41,12 +41,16 @@ The script mounts:
 
 | Host | Container | Purpose |
 |---|---|---|
+| Repository directory containing `run_docker.sh` | `/app` | Live source code and Git working tree |
 | `/home/ignacio.bugueno/cachefs/datasets/processed_data/reconstruction` | `/app/Rislab_Event_influence_volume/dataset` | Read-only input data |
 | `/home/ignacio.bugueno/cachefs/event_reconstruction/output/ebird` | `/app/Rislab_Event_influence_volume` | Checkpoints, logs, samples, and reports |
 
-Edit only the host-side paths in `run_docker.sh` when moving to another server.
-The container exposes all GPUs. Use `--device` for one GPU or
-`CUDA_VISIBLE_DEVICES` with `torchrun` for DDP.
+The repository mount means that host-side edits and `git pull` operations are
+visible inside `/app` immediately; rebuilding the image is only required after
+changing the Dockerfile or Python dependencies. Edit only the host-side paths
+in `run_docker.sh` when moving to another server. The container exposes GPUs
+0–5. Use `--device` for one GPU or `CUDA_VISIBLE_DEVICES` with `torchrun` for
+DDP.
 
 ## RGBE-Gaze data
 

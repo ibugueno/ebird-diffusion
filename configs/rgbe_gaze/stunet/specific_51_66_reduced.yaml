@@ -25,9 +25,9 @@ training:
   conditional_init_checkpoint: /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2-stunet/reduced/generic-1-50/conditional/checkpoints/best.pt
   conditional_checkpoint: /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2-stunet/reduced/specific-51-66/conditional/checkpoints/best.pt
   image_epochs: 0
-  conditional_epochs: 40
-  batch_size_per_gpu: 1
-  gradient_accumulation_steps: 9
+  conditional_epochs: 20
+  batch_size_per_gpu: 3
+  gradient_accumulation_steps: 3
   mixed_precision: true
   gradient_clip: 1.0
   learning_rate: 0.0001

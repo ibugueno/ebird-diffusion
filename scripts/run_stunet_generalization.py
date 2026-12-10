@@ -48,7 +48,7 @@ def main() -> None:
         choices=("all", "prepare", "generic-image", "generic-conditional", "specific-conditional", "generic-test", "specific-test"),
         default=["all"],
     )
-    parser.add_argument("--gpus", default="1,2,4")
+    parser.add_argument("--gpus", default="0,1,2,3,4,5")
     parser.add_argument("--sampling-device", type=int, default=1)
     parser.add_argument("--test-limit", type=int, default=100)
     parser.add_argument("--temporal-length", type=int, default=10)

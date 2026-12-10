@@ -3,6 +3,11 @@
 This is an isolated temporal diffusion method. It does not modify the existing
 2D DDPM, ControlNet, or Pix2Pix pipelines.
 
+The ST-UNet implementation is in `ebird/stunet/`. The Docker runner mounts the
+host repository at `/app`, so source changes made outside Docker are immediately
+available inside the container. Rebuild the image only when changing the
+Dockerfile or environment dependencies.
+
 ## Model definition
 
 The model consumes ten accumulated-event images and one noisy target frame:
@@ -93,7 +98,7 @@ The orchestration script prints commands unless `--execute` is provided.
 ```bash
 python scripts/run_stunet_generalization.py \
   --protocol reduced \
-  --gpus 1,2,4 \
+  --gpus 0,1,2,3,4,5 \
   --execute
 ```
 
@@ -109,7 +114,7 @@ For a dry run, omit `--execute`. To rebuild manifests:
 ```bash
 python scripts/run_stunet_generalization.py \
   --protocol reduced \
-  --gpus 1,2,4 \
+  --gpus 0,1,2,3,4,5 \
   --force-prepare
 ```
 
@@ -118,25 +123,26 @@ To run only the `stride5_all` or `full` protocol, change `--protocol`.
 ## Run individual stages
 
 ```bash
-CUDA_VISIBLE_DEVICES=1,2,4 \
-torchrun --standalone --nproc_per_node=3 scripts/train_stunet.py \
+CUDA_VISIBLE_DEVICES=0,1,2,3,4,5 \
+torchrun --standalone --nproc_per_node=6 scripts/train_stunet.py \
   --stage image \
   --config configs/rgbe_gaze/stunet/generic_1_50_reduced.yaml
 
-CUDA_VISIBLE_DEVICES=1,2,4 \
-torchrun --standalone --nproc_per_node=3 scripts/train_stunet.py \
+CUDA_VISIBLE_DEVICES=0,1,2,3,4,5 \
+torchrun --standalone --nproc_per_node=6 scripts/train_stunet.py \
   --stage conditional \
   --config configs/rgbe_gaze/stunet/generic_1_50_reduced.yaml
 
-CUDA_VISIBLE_DEVICES=1,2,4 \
-torchrun --standalone --nproc_per_node=3 scripts/train_stunet.py \
+CUDA_VISIBLE_DEVICES=0,1,2,3,4,5 \
+torchrun --standalone --nproc_per_node=6 scripts/train_stunet.py \
   --stage conditional \
   --config configs/rgbe_gaze/stunet/specific_51_66_reduced.yaml
 ```
 
-The initial temporal configuration uses one sample per GPU. Gradient
-accumulation is set to 9, so the nominal effective batch size with three GPUs
-is 27. Adjust this only after checking GPU memory.
+The current temporal configuration uses three samples per GPU and three gradient
+accumulation steps. With six GPUs, the nominal effective batch size is 54:
+`3 × 6 × 3 = 54`. Each branch is configured for 20 epochs. Adjust the batch
+only after checking GPU memory.
 
 ## Generate and evaluate samples
 
