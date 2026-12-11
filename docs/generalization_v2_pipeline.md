@@ -288,6 +288,62 @@ python scripts/evaluate_rgbe_metrics.py \
 The generated images, per-image CSV, and metric summary remain separate from
 the validation-checkpoint outputs.
 
+## Paired comparison across protocols
+
+To compare two protocols fairly, first build one fixed manifest from the
+intersection of their held-out `exp6` rows. The key is
+`user + experiment + filename`; both models must reconstruct exactly these
+same samples.
+
+For example, compare reduced and `exp12_stride5` specific models using 100
+balanced samples:
+
+```bash
+python scripts/build_common_eval_manifest.py \
+  --manifest-a /app/Rislab_Event_influence_volume/rgbe-gaze/manifests/generalization-v2/reduced/specific-51-66/test.csv \
+  --manifest-b /app/Rislab_Event_influence_volume/rgbe-gaze/manifests/generalization-v2/exp12_stride5/specific-51-66/test.csv \
+  --output /app/Rislab_Event_influence_volume/rgbe-gaze/manifests/generalization-v2/common/specific-exp6-100.csv \
+  --samples-per-user 7 \
+  --limit 100 \
+  --overwrite
+```
+
+Generate both reconstructions from the same epoch-40 checkpoint rule:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python scripts/sample_rgbe.py \
+  --device 0 \
+  --config configs/rgbe_gaze/generalization_v2/specific_51_66_reduced.yaml \
+  --manifest /app/Rislab_Event_influence_volume/rgbe-gaze/manifests/generalization-v2/common/specific-exp6-100.csv \
+  --conditional-checkpoint /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/reduced/specific-51-66/conditional/checkpoints/epoch_0040.pt \
+  --limit -1 \
+  --seed 44 \
+  --output-dir /app/Rislab_Event_influence_volume/rgbe-gaze/samples/paired-comparison/reduced-specific-epoch40
+
+CUDA_VISIBLE_DEVICES=0 python scripts/sample_rgbe.py \
+  --device 0 \
+  --config configs/rgbe_gaze/generalization_v2/specific_51_66_exp12_stride5.yaml \
+  --manifest /app/Rislab_Event_influence_volume/rgbe-gaze/manifests/generalization-v2/common/specific-exp6-100.csv \
+  --conditional-checkpoint /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/exp12_stride5/specific-51-66/conditional/checkpoints/epoch_0040.pt \
+  --limit -1 \
+  --seed 44 \
+  --output-dir /app/Rislab_Event_influence_volume/rgbe-gaze/samples/paired-comparison/exp12-specific-epoch40
+```
+
+Evaluate both directories with the same metric implementation:
+
+```bash
+python scripts/evaluate_rgbe_metrics.py \
+  --samples-dir /app/Rislab_Event_influence_volume/rgbe-gaze/samples/paired-comparison/reduced-specific-epoch40
+
+python scripts/evaluate_rgbe_metrics.py \
+  --samples-dir /app/Rislab_Event_influence_volume/rgbe-gaze/samples/paired-comparison/exp12-specific-epoch40
+```
+
+Use `exp5` for checkpoint selection and `exp6` only for final reporting. The
+common manifest prevents differences in user availability or row ordering from
+changing the evaluation set.
+
 ## Run the incremental stride-5 protocols
 
 All three commands below use GPU 0. The corresponding YAML files keep

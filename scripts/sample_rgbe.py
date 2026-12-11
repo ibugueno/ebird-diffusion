@@ -71,6 +71,11 @@ def main() -> None:
     parser.add_argument("--conditional-checkpoint", type=Path)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument(
+        "--manifest",
+        type=Path,
+        help="Use an explicit manifest instead of the config split manifest",
+    )
+    parser.add_argument(
         "--samples-per-user",
         type=int,
         help="Select at most this many samples per user before applying --limit",
@@ -90,8 +95,11 @@ def main() -> None:
     require_sections(config, "data", "model", "diffusion", "training", "sampling")
     sampling = config["sampling"]
     split = args.split or sampling.get("split", "test")
+    manifest_path = args.manifest or (
+        Path(config["data"]["manifest_dir"]) / f"{split}.csv"
+    )
     full_dataset = RGBEGazeDataset(
-        Path(config["data"]["manifest_dir"]) / f"{split}.csv",
+        manifest_path,
         config["data"]["dataset_root"],
         resolution=config["model"]["image_size"],
         include_condition=True,

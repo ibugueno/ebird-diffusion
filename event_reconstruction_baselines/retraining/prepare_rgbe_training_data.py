@@ -223,7 +223,15 @@ def load_gray_array(image: np.ndarray, size: int) -> np.ndarray:
     return image
 
 
-def write_protocol_file(output_root: Path, protocol: str, role: str, users: set[str], missing_users: set[str], method: str) -> None:
+def write_protocol_file(
+    output_root: Path,
+    protocol: str,
+    role: str,
+    users: set[str],
+    missing_users: set[str],
+    method: str,
+    max_samples_per_sequence: int | None,
+) -> None:
     train_experiments = ["exp1"] if protocol == "reduced" else ["exp1", "exp2", "exp3", "exp4"]
     payload = {
         "protocol": protocol,
@@ -238,12 +246,25 @@ def write_protocol_file(output_root: Path, protocol: str, role: str, users: set[
         "validation_stride": 5 if protocol == "reduced" else 1,
         "test_stride": 1,
         "specific_model_uses_exp1": True,
+        "max_samples_per_sequence": max_samples_per_sequence,
     }
     output_root.mkdir(parents=True, exist_ok=True)
     (output_root / "protocol.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
-def export_role(processed_root: Path, raw_root: Path, output_root: Path, users: set[str], role: str, protocol: str, method: str, sensor_width: int, sensor_height: int, overwrite: bool) -> dict[str, int]:
+def export_role(
+    processed_root: Path,
+    raw_root: Path,
+    output_root: Path,
+    users: set[str],
+    role: str,
+    protocol: str,
+    method: str,
+    sensor_width: int,
+    sensor_height: int,
+    overwrite: bool,
+    max_samples_per_sequence: int | None,
+) -> dict[str, int]:
     stride = 5 if protocol == "reduced" else 1
     role_root = output_root / role
     if role_root.exists() and not overwrite:
@@ -265,6 +286,8 @@ def export_role(processed_root: Path, raw_root: Path, output_root: Path, users: 
             ]
             if not rows:
                 continue
+            if max_samples_per_sequence is not None:
+                rows = rows[:max_samples_per_sequence]
             if experiment == "exp1":
                 available_exp1_users.add(user)
             sequence_root = find_raw_sequence(raw_root, user, exp)
@@ -272,6 +295,14 @@ def export_role(processed_root: Path, raw_root: Path, output_root: Path, users: 
             roi = fixed_square_roi(rows, sensor_width, sensor_height)
             events_512 = remap_events(source_events, roi, 512)
             events_256 = remap_events(source_events, roi, 256)
+            if max_samples_per_sequence is not None:
+                last_event_end = max(float(row["event_t_end"]) for row in rows)
+                for events in (events_512, events_256):
+                    end_index = int(
+                        np.searchsorted(events["t"], last_event_end, side="right")
+                    )
+                    for key in events:
+                        events[key] = events[key][:end_index]
             sequence_id = f"{user}/{exp}"
             e2vid_path = role_root / "e2vid_512" / user / exp / "events.txt"
             etnet_path = role_root / "etnet_256" / user / exp / "events.h5"
@@ -360,7 +391,15 @@ def export_role(processed_root: Path, raw_root: Path, output_root: Path, users: 
             writer = csv.DictWriter(stream, fieldnames=fields)
             writer.writeheader()
             writer.writerows(row for row in all_manifest_rows if row["split"] == split)
-    write_protocol_file(role_root, protocol, role, users - missing_exp1, missing_exp1, method)
+    write_protocol_file(
+        role_root,
+        protocol,
+        role,
+        users - missing_exp1,
+        missing_exp1,
+        method,
+        max_samples_per_sequence,
+    )
     counts["users"] = len(users - missing_exp1)
     counts["users_without_exp1"] = len(missing_exp1)
     return counts
@@ -378,8 +417,16 @@ def main() -> None:
     parser.add_argument("--sensor-height", type=int, default=720)
     parser.add_argument("--roles", choices=("generic", "specific", "both"), default="both")
     parser.add_argument("--method", choices=("e2vid", "etnet", "both"), default="both")
+    parser.add_argument(
+        "--max-samples-per-sequence",
+        type=int,
+        default=None,
+        help="Optional smoke-test limit; keep only the first N target rows per user/experiment",
+    )
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
+    if args.max_samples_per_sequence is not None and args.max_samples_per_sequence < 1:
+        parser.error("--max-samples-per-sequence must be positive")
 
     jobs = []
     if args.roles in ("generic", "both"):
@@ -390,7 +437,12 @@ def main() -> None:
     for role, users in jobs:
         counts = export_role(
             args.processed_root, args.raw_root, args.output_root, users, role,
-            args.protocol, args.method, args.sensor_width, args.sensor_height, args.overwrite,
+            args.protocol,
+            args.method,
+            args.sensor_width,
+            args.sensor_height,
+            args.overwrite,
+            args.max_samples_per_sequence,
         )
         summary["roles"][role] = counts
         print(f"Prepared {role}: {json.dumps(counts, sort_keys=True)}")

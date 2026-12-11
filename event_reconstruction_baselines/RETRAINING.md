@@ -91,6 +91,78 @@ python event_reconstruction_baselines/retraining/validate_rgbe_training_data.py 
 
 Do not use `--overwrite` unless intentionally regenerating that method's data.
 
+### E2VID format check
+
+The generated E2VID stream is compatible with the official text reader. Each
+`events.txt` contains a two-integer header followed by four whitespace-separated
+columns:
+
+```text
+512 512
+timestamp_seconds x_pixel y_pixel polarity
+```
+
+The timestamps are in seconds, coordinates are integer pixels in `[0, 511]`,
+and polarity is `-1` or `+1`. The trainer then converts each manifest interval
+into a five-bin signed voxel grid and applies nonzero-value normalization.
+
+### Smoke test before a full conversion
+
+The full reduced export writes one complete event stream per user/experiment
+and can require substantial storage. First export one user and only five target
+rows per sequence into a separate directory:
+
+```bash
+python event_reconstruction_baselines/retraining/prepare_rgbe_training_data.py \
+  --processed-root /app/Rislab_Event_influence_volume/dataset/rgbe-gaze \
+  --raw-root /app/Rislab_Event_influence_volume/raw_data \
+  --output-root /app/Rislab_Event_influence_volume/rgbe-gaze/training_data/smoke/e2vid \
+  --protocol reduced \
+  --generic-users user_1 \
+  --roles generic \
+  --method e2vid \
+  --max-samples-per-sequence 5 \
+  --overwrite
+```
+
+This produces only `user_1/exp1`, `user_1/exp5`, and `user_1/exp6`, truncates
+each exported stream at the last selected target interval, and keeps the
+generated files separate from `training_data/reduced/`.
+
+Inspect the native stream and manifest:
+
+```bash
+head -3 /app/Rislab_Event_influence_volume/rgbe-gaze/training_data/smoke/e2vid/generic/e2vid_512/user_1/exp1/events.txt
+cat /app/Rislab_Event_influence_volume/rgbe-gaze/training_data/smoke/e2vid/summary.json
+wc -l /app/Rislab_Event_influence_volume/rgbe-gaze/training_data/smoke/e2vid/generic/*.csv
+```
+
+Validate the smoke dataset:
+
+```bash
+python event_reconstruction_baselines/retraining/validate_rgbe_training_data.py \
+  --data-root /app/Rislab_Event_influence_volume/rgbe-gaze/training_data/smoke/e2vid \
+  --roles generic \
+  --method e2vid
+```
+
+If the official E2VID checkpoint is available, run one GPU epoch to validate
+the loader, voxelization, recurrent state, and target dimensions:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python \
+  event_reconstruction_baselines/retraining/train_e2vid.py \
+  --data-root /app/Rislab_Event_influence_volume/rgbe-gaze/training_data/smoke/e2vid \
+  --role generic \
+  --checkpoint /app/Rislab_Event_influence_volume/weights/E2VID_lightweight.pth.tar \
+  --output-dir /app/Rislab_Event_influence_volume/rgbe-gaze/retraining/smoke/e2vid \
+  --device 0 \
+  --epochs 1
+```
+
+Only after this succeeds should the full `training_data/reduced/e2vid` export be
+started.
+
 ## Fine-tune E2VID on GPU 0
 
 Put `E2VID_lightweight.pth.tar` at
