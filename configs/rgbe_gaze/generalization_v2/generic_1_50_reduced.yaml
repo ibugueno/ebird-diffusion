@@ -23,7 +23,7 @@ training:
   conditional_checkpoint: /app/Rislab_Event_influence_volume/rgbe-gaze/runs/generalization-v2/reduced/generic-1-50/conditional/checkpoints/best.pt
   image_epochs: 40
   conditional_epochs: 40
-  batch_size_per_gpu: 3
+  batch_size_per_gpu: 6
   gradient_accumulation_steps: 9
   mixed_precision: true
   gradient_clip: 1.0
