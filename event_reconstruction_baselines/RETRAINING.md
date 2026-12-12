@@ -106,6 +106,40 @@ The timestamps are in seconds, coordinates are integer pixels in `[0, 511]`,
 and polarity is `-1` or `+1`. The trainer then converts each manifest interval
 into a five-bin signed voxel grid and applies nonzero-value normalization.
 
+### Optional E2VID data cache
+
+The text streams are portable but expensive to parse at the start of every
+epoch. Create adjacent compressed `events.npz` files once on the CPU; the
+original `events.txt` files are preserved:
+
+```bash
+python event_reconstruction_baselines/retraining/cache_e2vid.py \
+  --data-root /app/Rislab_Event_influence_volume/rgbe-gaze/training_data/reduced/e2vid \
+  --roles generic specific
+```
+
+The command writes `e2vid_cache_summary.json`, including the total text size,
+compressed size, and compression ratio. It does not alter the manifests or
+delete the text streams. Re-run with `--overwrite` only when the text streams
+have changed.
+
+The trainer uses the event cache only when explicitly requested. The target
+cache is a bounded in-memory LRU of decoded `uint8` images; it avoids repeated
+PNG decoding without expanding the whole dataset into float tensors:
+
+```bash
+--use-npz-cache --target-cache-size 20000
+```
+
+At 512x512, `20000` decoded grayscale images use approximately 5 GiB of RAM.
+Use a smaller value, or `0` to disable the target cache, if host memory is
+limited. For a cache to produce hits across epochs, it must be large enough to
+hold the train/validation working set.
+
+Do not precompute every voxel grid at 512x512: five float32 bins require about
+5 MiB per sample, which would make the full RGBE-Gaze export unnecessarily
+large. Voxel grids remain generated on demand.
+
 ### Smoke test before a full conversion
 
 The full reduced export writes one complete event stream per user/experiment
@@ -176,7 +210,8 @@ python event_reconstruction_baselines/retraining/train_e2vid.py \
   --role generic \
   --checkpoint /app/Rislab_Event_influence_volume/weights/E2VID_lightweight.pth.tar \
   --output-dir /app/Rislab_Event_influence_volume/rgbe-gaze/retraining/e2vid/reduced/generic \
-  --device 0 --epochs 40
+  --device 0 --epochs 40 \
+  --use-npz-cache --target-cache-size 20000
 ```
 
 Specific model:
@@ -187,7 +222,8 @@ python event_reconstruction_baselines/retraining/train_e2vid.py \
   --role specific \
   --checkpoint /app/Rislab_Event_influence_volume/rgbe-gaze/retraining/e2vid/reduced/generic/checkpoints/best.pt \
   --output-dir /app/Rislab_Event_influence_volume/rgbe-gaze/retraining/e2vid/reduced/specific \
-  --device 0 --epochs 40
+  --device 0 --epochs 40 \
+  --use-npz-cache --target-cache-size 20000
 ```
 
 ## Fine-tune ET-Net on GPU 0

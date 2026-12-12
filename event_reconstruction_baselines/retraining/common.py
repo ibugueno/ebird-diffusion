@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import json
 import random
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from pathlib import Path
 from typing import Iterable, Iterator, Mapping, Sequence
 
@@ -52,15 +52,39 @@ def group_rows(rows: Sequence[dict[str, str]]) -> list[list[dict[str, str]]]:
 
 
 class TextEventStream:
-    """Memory-mapped-ish reader for an E2VID text event stream.
+    """Reader for an E2VID event stream.
 
-    Streams are small enough for the RGBE-Gaze face crop to fit in memory and
-    loading them once per sequence avoids repeatedly parsing text during an
-    epoch.
+    The native export is a text file.  ``prefer_npz=True`` looks for an
+    adjacent compressed ``events.npz`` file created by
+    ``cache_e2vid.py``.  The text fallback keeps the original data format
+    usable when the cache has not been generated yet.
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, prefer_npz: bool = False) -> None:
+        requested_path = Path(path)
+        cached_path = requested_path.with_suffix(".npz")
+        if prefer_npz and requested_path.suffix == ".txt" and cached_path.is_file():
+            path = cached_path
         self.path = path
+        if path.suffix == ".npz":
+            with np.load(path, allow_pickle=False) as archive:
+                required = {"t", "x", "y", "p", "width", "height"}
+                missing = required.difference(archive.files)
+                if missing:
+                    raise ValueError(
+                        f"E2VID cache {path} is missing arrays: {sorted(missing)}"
+                    )
+                self.width = int(np.asarray(archive["width"]).item())
+                self.height = int(np.asarray(archive["height"]).item())
+                timestamps = np.asarray(archive["t"], dtype=np.float64)
+                x = np.asarray(archive["x"], dtype=np.int16)
+                y = np.asarray(archive["y"], dtype=np.int16)
+                polarity = np.asarray(archive["p"], dtype=np.int8)
+            if not (len(timestamps) == len(x) == len(y) == len(polarity)):
+                raise ValueError(f"Mismatched arrays in E2VID cache {path}")
+            self.events = np.column_stack((timestamps, x, y, polarity))
+            return
+
         with path.open("r", encoding="utf-8") as stream:
             first = stream.readline().strip().split()
             if len(first) != 2:
@@ -136,12 +160,54 @@ def event_to_voxel(events: np.ndarray, num_bins: int, width: int, height: int) -
 
 
 def load_target(path: Path, resolution: int) -> torch.Tensor:
+    image = load_target_uint8(path, resolution)
+    return image.float().div(255.0).unsqueeze(0)
+
+
+def load_target_uint8(path: Path, resolution: int) -> torch.Tensor:
+    """Load a grayscale target without expanding it to float32."""
+
     image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
     if image is None:
         raise FileNotFoundError(f"Could not read target image: {path}")
     if image.shape[:2] != (resolution, resolution):
         image = cv2.resize(image, (resolution, resolution), interpolation=cv2.INTER_AREA)
-    return torch.from_numpy(image.copy()).float().div(255.0).unsqueeze(0)
+    return torch.from_numpy(image.copy())
+
+
+class TargetImageCache:
+    """Bounded CPU cache for decoded grayscale targets.
+
+    Images remain ``uint8`` in the cache, so a 512x512 image consumes about
+    256 KiB.  Conversion to the normalized training tensor happens after the
+    cache lookup.  A zero-sized cache disables caching at the call site.
+    """
+
+    def __init__(self, max_items: int) -> None:
+        if max_items < 1:
+            raise ValueError("max_items must be positive")
+        self.max_items = int(max_items)
+        self._items: OrderedDict[tuple[str, int], torch.Tensor] = OrderedDict()
+        self.hits = 0
+        self.misses = 0
+
+    def get(self, path: Path, resolution: int) -> torch.Tensor:
+        key = (str(path), int(resolution))
+        image = self._items.get(key)
+        if image is not None:
+            self._items.move_to_end(key)
+            self.hits += 1
+            return image
+        image = load_target_uint8(path, resolution)
+        self._items[key] = image
+        self._items.move_to_end(key)
+        self.misses += 1
+        while len(self._items) > self.max_items:
+            self._items.popitem(last=False)
+        return image
+
+    def summary(self) -> str:
+        return f"items={len(self._items)} hits={self.hits} misses={self.misses}"
 
 
 def normalize_e2vid_voxel(voxel: torch.Tensor) -> torch.Tensor:

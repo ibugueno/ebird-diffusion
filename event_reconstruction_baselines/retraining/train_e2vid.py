@@ -27,6 +27,7 @@ from common import (
     read_rows,
     save_checkpoint,
     set_seed,
+    TargetImageCache,
 )
 
 
@@ -84,20 +85,36 @@ def build_model(args: argparse.Namespace, checkpoint: Path | None, device: torch
 
 def run_epoch(model: torch.nn.Module, rows: list[dict[str, str]], role_root: Path,
               device: torch.device, resolution: int, num_bins: int,
-              optimizer: torch.optim.Optimizer | None, accumulation_steps: int) -> float:
+              optimizer: torch.optim.Optimizer | None, accumulation_steps: int,
+              *, prefer_npz_cache: bool = False,
+              target_cache: TargetImageCache | None = None) -> float:
     model.train(optimizer is not None)
     total, count, pending = 0.0, 0, 0
     if optimizer is not None:
         optimizer.zero_grad(set_to_none=True)
     for sequence in group_rows(rows):
-        stream = TextEventStream(role_root / sequence[0]["e2vid_events"])
+        stream = TextEventStream(
+            role_root / sequence[0]["e2vid_events"],
+            prefer_npz=prefer_npz_cache,
+        )
         states = None
         for row in sequence:
             events = stream.window(int(row["event_start_index"]), int(row["event_end_index"]))
             voxel = normalize_e2vid_voxel(
                 event_to_voxel(events, num_bins, stream.width, stream.height)
             ).unsqueeze(0).to(device)
-            target = load_target(role_root / row["target_512"], resolution).unsqueeze(0).to(device)
+            target_path = role_root / row["target_512"]
+            if target_cache is None:
+                target = load_target(target_path, resolution).unsqueeze(0).to(device)
+            else:
+                target = (
+                    target_cache.get(target_path, resolution)
+                    .unsqueeze(0)
+                    .float()
+                    .div_(255.0)
+                    .unsqueeze(0)
+                    .to(device, non_blocking=True)
+                )
             if optimizer is None:
                 with torch.no_grad():
                     prediction, states = model(voxel, states)
@@ -145,9 +162,20 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=44)
     parser.add_argument("--resolution", type=int, default=512)
     parser.add_argument("--checkpoint-every", type=int, default=5)
+    parser.add_argument(
+        "--use-npz-cache",
+        action="store_true",
+        help="Prefer adjacent events.npz caches created by cache_e2vid.py",
+    )
+    parser.add_argument(
+        "--target-cache-size",
+        type=int,
+        default=0,
+        help="Number of decoded target images to keep in RAM; 0 disables it",
+    )
     args = parser.parse_args()
-    if args.epochs < 1 or args.accumulation_steps < 1:
-        raise ValueError("epochs and accumulation-steps must be positive")
+    if args.epochs < 1 or args.accumulation_steps < 1 or args.target_cache_size < 0:
+        raise ValueError("epochs and accumulation-steps must be positive; target-cache-size cannot be negative")
     set_seed(args.seed)
     if args.device.lower() == "cpu":
         device = torch.device("cpu")
@@ -159,6 +187,11 @@ def main() -> None:
     manifest = args.manifest or find_default_manifest(args.data_root, args.role)
     train_rows = read_rows(manifest, "train")
     val_rows = read_rows(manifest, "val")
+    target_cache = (
+        TargetImageCache(args.target_cache_size)
+        if args.target_cache_size > 0
+        else None
+    )
     initialization = args.resume or args.checkpoint
     model = build_model(args, initialization, device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
@@ -174,10 +207,24 @@ def main() -> None:
     if not metrics_path.exists() or start_epoch == 1:
         with metrics_path.open("w", newline="", encoding="utf-8") as stream:
             csv.writer(stream).writerow(["epoch", "train_loss", "val_loss", "is_best", "snapshot"])
-    print(f"E2VID role={args.role} device={device} train={len(train_rows)} val={len(val_rows)}")
+    print(
+        f"E2VID role={args.role} device={device} train={len(train_rows)} "
+        f"val={len(val_rows)} npz_cache={args.use_npz_cache} "
+        f"target_cache={args.target_cache_size}"
+    )
     for epoch in range(start_epoch, args.epochs + 1):
-        train_loss = run_epoch(model, train_rows, role_root, device, args.resolution, args.num_bins, optimizer, args.accumulation_steps)
-        val_loss = run_epoch(model, val_rows, role_root, device, args.resolution, args.num_bins, None, args.accumulation_steps)
+        train_loss = run_epoch(
+            model, train_rows, role_root, device, args.resolution, args.num_bins,
+            optimizer, args.accumulation_steps,
+            prefer_npz_cache=args.use_npz_cache,
+            target_cache=target_cache,
+        )
+        val_loss = run_epoch(
+            model, val_rows, role_root, device, args.resolution, args.num_bins,
+            None, args.accumulation_steps,
+            prefer_npz_cache=args.use_npz_cache,
+            target_cache=target_cache,
+        )
         is_best = val_loss < best_val
         if is_best:
             best_val = val_loss
@@ -192,6 +239,8 @@ def main() -> None:
         with metrics_path.open("a", newline="", encoding="utf-8") as stream:
             csv.writer(stream).writerow([epoch, f"{train_loss:.10f}", f"{val_loss:.10f}", int(is_best), snapshot])
         print(f"Epoch {epoch}/{args.epochs} | train={train_loss:.6f} | val={val_loss:.6f}")
+    if target_cache is not None:
+        print(f"Target cache: {target_cache.summary()}")
 
 
 if __name__ == "__main__":
